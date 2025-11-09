@@ -1,46 +1,56 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Volume2, Play, Pause, Square, SlidersHorizontal } from 'lucide-react';
+import { Volume2, Play, Pause, Square } from 'lucide-react';
 
 export const TextToSpeechTool: React.FC = () => {
     const [text, setText] = useState('Hello, world! Welcome to the future of utility tools.');
     const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-    const [selectedVoiceURI, setSelectedVoiceURI] = useState<string | undefined>();
+    const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
     const [rate, setRate] = useState(1);
     const [pitch, setPitch] = useState(1);
     const [isSpeaking, setIsSpeaking] = useState(false);
     const [isPaused, setIsPaused] = useState(false);
 
+    // Effect to load available voices from the browser
     useEffect(() => {
         const updateVoices = () => {
             const availableVoices = window.speechSynthesis.getVoices();
             setVoices(availableVoices);
-            // Set a default voice if none is selected
-            if (!selectedVoiceURI && availableVoices.length > 0) {
-                // Prefer a default or local voice
-                const defaultVoice = availableVoices.find(v => v.default) || availableVoices.find(v => v.lang.startsWith('en')) || availableVoices[0];
-                setSelectedVoiceURI(defaultVoice.voiceURI);
-            }
         };
 
-        // Voices are loaded asynchronously
+        // Voices are loaded asynchronously, so we need this event listener
         window.speechSynthesis.onvoiceschanged = updateVoices;
-        updateVoices();
+        updateVoices(); // Call it once to get the initial list
 
         return () => {
             window.speechSynthesis.onvoiceschanged = null;
-            // Stop speaking when the component unmounts
+        };
+    }, []);
+
+    // Effect to select a default voice once the voices are loaded
+    useEffect(() => {
+        if (voices.length > 0 && !selectedVoiceURI) {
+            const defaultVoice = voices.find(v => v.default) || voices.find(v => v.lang.startsWith('en')) || voices[0];
+            if (defaultVoice) {
+                setSelectedVoiceURI(defaultVoice.voiceURI);
+            }
+        }
+    }, [voices, selectedVoiceURI]);
+
+    // Effect to clean up speech synthesis on component unmount
+    useEffect(() => {
+        return () => {
             if (window.speechSynthesis.speaking) {
                 window.speechSynthesis.cancel();
             }
         };
-    }, [selectedVoiceURI]);
+    }, []);
 
     const handleSpeak = useCallback(() => {
-        if (!text.trim()) return;
-        if (window.speechSynthesis.speaking) return;
+        if (!text.trim() || window.speechSynthesis.speaking) return;
 
         const utterance = new SpeechSynthesisUtterance(text);
         const selectedVoice = voices.find(v => v.voiceURI === selectedVoiceURI);
+        
         if (selectedVoice) {
             utterance.voice = selectedVoice;
         }
@@ -57,7 +67,8 @@ export const TextToSpeechTool: React.FC = () => {
             setIsPaused(false);
         };
 
-        utterance.onerror = () => {
+        utterance.onerror = (e) => {
+            console.error("SpeechSynthesis Error:", e);
             setIsSpeaking(false);
             setIsPaused(false);
         };
@@ -66,19 +77,23 @@ export const TextToSpeechTool: React.FC = () => {
     }, [text, selectedVoiceURI, voices, rate, pitch]);
     
     const handlePauseResume = () => {
-        if (window.speechSynthesis.paused) {
-            window.speechSynthesis.resume();
-            setIsPaused(false);
-        } else {
-            window.speechSynthesis.pause();
-            setIsPaused(true);
+        if (window.speechSynthesis.speaking) {
+            if (isPaused) {
+                window.speechSynthesis.resume();
+                setIsPaused(false);
+            } else {
+                window.speechSynthesis.pause();
+                setIsPaused(true);
+            }
         }
     };
 
     const handleStop = () => {
-        window.speechSynthesis.cancel();
-        setIsSpeaking(false);
-        setIsPaused(false);
+        if (window.speechSynthesis.speaking) {
+            window.speechSynthesis.cancel();
+            setIsSpeaking(false);
+            setIsPaused(false);
+        }
     };
 
     return (
@@ -155,7 +170,7 @@ export const TextToSpeechTool: React.FC = () => {
                 {!isSpeaking ? (
                     <button
                         onClick={handleSpeak}
-                        disabled={!text.trim()}
+                        disabled={!text.trim() || voices.length === 0}
                         className="flex items-center gap-2 bg-[#42f8f5] text-[#0d0f14] px-6 py-3 rounded-full text-lg font-bold hover:glow-shadow transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <Volume2 size={22} />
