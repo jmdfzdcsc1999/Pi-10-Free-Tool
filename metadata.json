@@ -1,0 +1,7 @@
+{
+  "name": "Pi 10 Free Tool",
+  "description": "A futuristic, responsive web app featuring a comprehensive suite of PDF, image, text, and utility tools with a dark, glowing UI theme. All tools are implemented with frontend technologies.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
